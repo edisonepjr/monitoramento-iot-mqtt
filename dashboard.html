@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>IoT — Dashboard Temperatura</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Exo+2:wght@300;600;800&display=swap');
+
+  :root {
+    --bg:       #050d1a;
+    --panel:    #0b1829;
+    --border:   #0f3460;
+    --accent:   #00d4ff;
+    --hot:      #ff4d6d;
+    --warm:     #ffa62b;
+    --cool:     #00d4ff;
+    --text:     #cde4f5;
+    --muted:    #4a6a88;
+    --radius:   12px;
+    --glow:     0 0 18px rgba(0,212,255,.35);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Exo 2', sans-serif;
+    min-height: 100vh;
+    padding: 24px;
+    background-image:
+      radial-gradient(ellipse 80% 50% at 50% -20%, rgba(0,80,160,.4), transparent),
+      repeating-linear-gradient(0deg, transparent, transparent 39px, rgba(15,52,96,.25) 40px),
+      repeating-linear-gradient(90deg, transparent, transparent 39px, rgba(15,52,96,.25) 40px);
+  }
+
+  /* ── Header ── */
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 28px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 16px;
+  }
+  .logo { display: flex; align-items: center; gap: 12px; }
+  .logo-icon {
+    width: 44px; height: 44px; border-radius: 10px;
+    background: linear-gradient(135deg, #0066cc, #00d4ff);
+    display: grid; place-items: center; font-size: 22px;
+    box-shadow: var(--glow);
+  }
+  h1 { font-size: 1.5rem; font-weight: 800; letter-spacing: 1px;
+       background: linear-gradient(90deg, #fff 30%, var(--accent));
+       -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .subtitle { font-family: 'Share Tech Mono', monospace; font-size: .75rem; color: var(--muted); }
+  #clock { font-family: 'Share Tech Mono', monospace; font-size: 1rem; color: var(--accent); }
+
+  /* ── Grid ── */
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 20px; }
+  .grid-2 { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; }
+
+  /* ── Card base ── */
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    position: relative; overflow: hidden;
+    transition: border-color .3s;
+  }
+  .card:hover { border-color: var(--accent); }
+  .card::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    opacity: .6;
+  }
+
+  /* ── KPI cards ── */
+  .kpi-label { font-size: .7rem; text-transform: uppercase; letter-spacing: 2px; color: var(--muted); margin-bottom: 8px; }
+  .kpi-value { font-size: 2.4rem; font-weight: 800; line-height: 1; }
+  .kpi-unit  { font-size: .85rem; color: var(--muted); margin-top: 4px; }
+  .kpi-trend { font-size: .8rem; margin-top: 8px; }
+  .up   { color: var(--hot); }
+  .down { color: var(--cool); }
+  .ok   { color: #4ade80; }
+
+  .val-hot  { color: var(--hot); text-shadow: 0 0 12px rgba(255,77,109,.5); }
+  .val-warm { color: var(--warm); text-shadow: 0 0 12px rgba(255,166,43,.4); }
+  .val-cool { color: var(--cool); text-shadow: 0 0 12px rgba(0,212,255,.5); }
+
+  /* ── Section title ── */
+  .section-title {
+    font-size: .7rem; text-transform: uppercase; letter-spacing: 3px;
+    color: var(--accent); margin-bottom: 16px; display: flex; align-items: center; gap: 8px;
+  }
+  .section-title::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+  /* ── Chart ── */
+  .chart-wrap { position: relative; height: 220px; }
+
+  /* ── Table ── */
+  .table-wrap { max-height: 280px; overflow-y: auto; }
+  .table-wrap::-webkit-scrollbar { width: 4px; }
+  .table-wrap::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+  table { width: 100%; border-collapse: collapse; font-size: .82rem; }
+  th { font-size: .65rem; text-transform: uppercase; letter-spacing: 2px; color: var(--muted);
+       padding: 6px 8px; text-align: left; border-bottom: 1px solid var(--border); }
+  td { padding: 8px; border-bottom: 1px solid rgba(15,52,96,.5); font-family: 'Share Tech Mono', monospace; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(0,212,255,.04); }
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 20px;
+    font-size: .7rem; font-weight: 600;
+  }
+  .badge-hot  { background: rgba(255,77,109,.15);  color: var(--hot);  }
+  .badge-warm { background: rgba(255,166,43,.15); color: var(--warm); }
+  .badge-cool { background: rgba(0,212,255,.15);  color: var(--cool); }
+
+  /* ── Status indicator ── */
+  .status-row { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; animation: pulse 2s infinite; }
+  .dot.online  { background: #4ade80; box-shadow: 0 0 6px #4ade80; }
+  .dot.offline { background: var(--muted); animation: none; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+  /* ── Gauge ── */
+  .gauge-wrap { display: flex; flex-direction: column; align-items: center; margin-top: 8px; }
+  .gauge { width: 130px; height: 70px; position: relative; overflow: hidden; }
+  .gauge-arc-bg, .gauge-arc { position: absolute; bottom: 0; left: 0; width: 100%; height: 200%; border-radius: 50% 50% 50% 50% / 100% 100% 0 0; }
+  .gauge-arc-bg { background: rgba(15,52,96,.8); }
+  .gauge-arc { background: conic-gradient(from 270deg, var(--accent) var(--pct), transparent 0);
+               transform-origin: center bottom; clip-path: inset(0 0 50% 0); }
+  .gauge-val { margin-top: 4px; font-size: 1.6rem; font-weight: 800; font-family: 'Share Tech Mono',monospace; }
+  .gauge-range { font-size: .65rem; color: var(--muted); margin-top: 2px; }
+
+  /* ── Responsive ── */
+  @media(max-width: 900px) {
+    .grid-4 { grid-template-columns: repeat(2,1fr); }
+    .grid-2 { grid-template-columns: 1fr; }
+  }
+  @media(max-width: 500px) {
+    .grid-4 { grid-template-columns: 1fr; }
+  }
+
+  /* ── Pulse animation for new row ── */
+  @keyframes rowIn { from{opacity:0;transform:translateY(-6px)} to{opacity:1;transform:none} }
+  .new-row { animation: rowIn .4s ease; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">🌡</div>
+    <div>
+      <h1>IoT TEMPERATURE MONITOR</h1>
+      <div class="subtitle">MQTT · Flask API · Real-time Dashboard</div>
+    </div>
+  </div>
+  <div id="clock">--:--:--</div>
+</header>
+
+<!-- KPIs -->
+<div class="grid-4">
+  <div class="card">
+    <div class="kpi-label">Temperatura Atual</div>
+    <div class="kpi-value val-cool" id="kpi-atual">--.-</div>
+    <div class="kpi-unit">graus Celsius</div>
+    <div class="kpi-trend" id="kpi-trend">—</div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">Máxima (sessão)</div>
+    <div class="kpi-value val-hot" id="kpi-max">--.-</div>
+    <div class="kpi-unit">graus Celsius</div>
+    <div class="kpi-trend up" id="kpi-max-ts">—</div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">Mínima (sessão)</div>
+    <div class="kpi-value val-cool" id="kpi-min">--.-</div>
+    <div class="kpi-unit">graus Celsius</div>
+    <div class="kpi-trend down" id="kpi-min-ts">—</div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">Total de Leituras</div>
+    <div class="kpi-value" id="kpi-total" style="color:#fff">0</div>
+    <div class="kpi-unit">amostras coletadas</div>
+    <div class="status-row" style="margin-top:8px">
+      <div class="dot online" id="status-dot"></div>
+      <span style="font-size:.75rem" id="status-txt">API Conectada</span>
+    </div>
+  </div>
+</div>
+
+<!-- Chart + Gauge + Table -->
+<div class="grid-2">
+  <div class="card">
+    <div class="section-title">Histórico de Temperatura</div>
+    <div class="chart-wrap">
+      <canvas id="tempChart"></canvas>
+    </div>
+  </div>
+  <div class="card">
+    <div class="section-title">Nível Atual</div>
+    <div class="gauge-wrap">
+      <div class="gauge">
+        <div class="gauge-arc-bg"></div>
+        <div class="gauge-arc" id="gaugeArc" style="--pct:0%"></div>
+      </div>
+      <div class="gauge-val val-cool" id="gaugeVal">--.-°C</div>
+      <div class="gauge-range">Faixa: 0 °C — 50 °C</div>
+    </div>
+    <div style="margin-top:20px">
+      <div class="section-title">Classificação</div>
+      <div id="classification" style="text-align:center;font-size:1rem;font-weight:600;padding:8px 0">—</div>
+    </div>
+    <div style="margin-top:20px">
+      <div class="section-title">Média Móvel (últimas 5)</div>
+      <div id="avg5" style="text-align:center;font-size:1.6rem;font-weight:800;font-family:'Share Tech Mono',monospace">--.-°C</div>
+    </div>
+  </div>
+</div>
+
+<div style="margin-top:20px">
+  <div class="card">
+    <div class="section-title">Log de Leituras</div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th><th>Sensor</th><th>Temperatura</th><th>Timestamp</th><th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── Config ─────────────────────────────────────────────
+const API = "http://127.0.0.1:5000/temperatura";
+const POLL_MS = 5000;   // mesmo intervalo do publisher
+const MAX_POINTS = 30;
+
+// ── State ──────────────────────────────────────────────
+let history = [];       // {temp, ts}
+let lastCount = 0;
+let maxTemp = -Infinity, maxTs = "";
+let minTemp =  Infinity, minTs = "";
+let prevTemp = null;
+
+// ── Chart setup ────────────────────────────────────────
+const ctx = document.getElementById("tempChart").getContext("2d");
+const chart = new Chart(ctx, {
+  type: "line",
+  data: {
+    labels: [],
+    datasets: [{
+      label: "Temperatura (°C)",
+      data: [],
+      borderColor: "#00d4ff",
+      backgroundColor: "rgba(0,212,255,.08)",
+      borderWidth: 2,
+      pointRadius: 4,
+      pointBackgroundColor: "#00d4ff",
+      tension: 0.4,
+      fill: true
+    }]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
+    scales: {
+      x: { ticks: { color: "#4a6a88", font: { size: 10 }, maxTicksLimit: 8 },
+           grid: { color: "rgba(15,52,96,.6)" } },
+      y: { ticks: { color: "#4a6a88" }, grid: { color: "rgba(15,52,96,.6)" },
+           suggestedMin: 15, suggestedMax: 40 }
+    }
+  }
+});
+
+// ── Helpers ────────────────────────────────────────────
+function fmtTime(iso) {
+  try { return new Date(iso).toLocaleTimeString("pt-BR"); }
+  catch { return iso; }
+}
+
+function classify(t) {
+  if (t >= 30) return { label: "🔴 Quente",   cls: "badge-hot",  valCls: "val-hot"  };
+  if (t >= 25) return { label: "🟡 Morno",    cls: "badge-warm", valCls: "val-warm" };
+  return            { label: "🔵 Ameno",   cls: "badge-cool", valCls: "val-cool" };
+}
+
+function updateGauge(temp) {
+  const pct = Math.min(Math.max((temp / 50) * 100, 0), 100);
+  document.getElementById("gaugeArc").style.setProperty("--pct", pct + "%");
+  const gv = document.getElementById("gaugeVal");
+  const c = classify(temp);
+  gv.className = "gauge-val " + c.valCls;
+  gv.textContent = temp.toFixed(1) + "°C";
+}
+
+// ── Fetch from API ─────────────────────────────────────
+async function fetchData() {
+  try {
+    const r = await fetch(API);
+    if (!r.ok) throw new Error(r.status);
+    const json = await r.json();
+    const leituras = json.leituras || [];
+
+    // only process new entries
+    if (leituras.length === lastCount) return;
+    const novos = leituras.slice(lastCount);
+    lastCount = leituras.length;
+
+    novos.forEach(l => {
+      const t = parseFloat(l.temperatura);
+      const ts = l.timestamp;
+      history.push({ temp: t, ts });
+      if (history.length > MAX_POINTS) history.shift();
+
+      if (t > maxTemp) { maxTemp = t; maxTs = fmtTime(ts); }
+      if (t < minTemp) { minTemp = t; minTs = fmtTime(ts); }
+
+      addTableRow(l);
+    });
+
+    renderAll();
+    setStatus(true);
+  } catch (e) {
+    setStatus(false);
+    // demo mode: simulate data when API is offline
+    simulateDemo();
+  }
+}
+
+function simulateDemo() {
+  const t = parseFloat((Math.random() * 15 + 20).toFixed(2));
+  const ts = new Date().toISOString();
+  history.push({ temp: t, ts });
+  if (history.length > MAX_POINTS) history.shift();
+  if (t > maxTemp) { maxTemp = t; maxTs = fmtTime(ts); }
+  if (t < minTemp) { minTemp = t; minTs = fmtTime(ts); }
+  lastCount++;
+  addTableRow({ id: lastCount, sensor_id: "demo_sensor", temperatura: t, unidade: "°C", timestamp: ts });
+  renderAll();
+}
+
+function renderAll() {
+  if (!history.length) return;
+  const last = history[history.length - 1];
+  const t = last.temp;
+
+  // KPI atual
+  const c = classify(t);
+  const kpiEl = document.getElementById("kpi-atual");
+  kpiEl.className = "kpi-value " + c.valCls;
+  kpiEl.textContent = t.toFixed(2);
+
+  // trend
+  const trendEl = document.getElementById("kpi-trend");
+  if (prevTemp !== null) {
+    const diff = t - prevTemp;
+    if (diff > 0)       { trendEl.className="kpi-trend up";   trendEl.textContent = `▲ +${diff.toFixed(2)}°C`; }
+    else if (diff < 0)  { trendEl.className="kpi-trend down"; trendEl.textContent = `▼ ${diff.toFixed(2)}°C`; }
+    else                { trendEl.className="kpi-trend ok";   trendEl.textContent = "● Estável"; }
+  }
+  prevTemp = t;
+
+  // max / min
+  if (maxTemp !== -Infinity) {
+    document.getElementById("kpi-max").textContent = maxTemp.toFixed(2);
+    document.getElementById("kpi-max-ts").textContent = maxTs;
+  }
+  if (minTemp !== Infinity) {
+    document.getElementById("kpi-min").textContent = minTemp.toFixed(2);
+    document.getElementById("kpi-min-ts").textContent = minTs;
+  }
+
+  // total
+  document.getElementById("kpi-total").textContent = lastCount;
+
+  // gauge
+  updateGauge(t);
+
+  // classification
+  document.getElementById("classification").innerHTML =
+    `<span class="badge ${c.cls}">${c.label}</span>`;
+
+  // avg5
+  const slice = history.slice(-5).map(h => h.temp);
+  const avg = slice.reduce((a, b) => a + b, 0) / slice.length;
+  document.getElementById("avg5").textContent = avg.toFixed(1) + "°C";
+
+  // chart
+  chart.data.labels = history.map(h => fmtTime(h.ts));
+  chart.data.datasets[0].data = history.map(h => h.temp);
+  chart.data.datasets[0].pointBackgroundColor = history.map(h => {
+    const cc = classify(h.temp);
+    return cc.valCls === "val-hot" ? "#ff4d6d" : cc.valCls === "val-warm" ? "#ffa62b" : "#00d4ff";
+  });
+  chart.update("none");
+}
+
+function addTableRow(l) {
+  const tbody = document.getElementById("tableBody");
+  const t = parseFloat(l.temperatura);
+  const c = classify(t);
+  const tr = document.createElement("tr");
+  tr.className = "new-row";
+  tr.innerHTML = `
+    <td>${l.id}</td>
+    <td>${l.sensor_id}</td>
+    <td class="${c.valCls}" style="font-weight:600">${t.toFixed(2)} ${l.unidade || "°C"}</td>
+    <td>${fmtTime(l.timestamp)}</td>
+    <td><span class="badge ${c.cls}">${c.label}</span></td>
+  `;
+  tbody.insertBefore(tr, tbody.firstChild);
+  // keep max 50 rows
+  while (tbody.rows.length > 50) tbody.deleteRow(tbody.rows.length - 1);
+}
+
+function setStatus(online) {
+  const dot = document.getElementById("status-dot");
+  const txt = document.getElementById("status-txt");
+  dot.className = "dot " + (online ? "online" : "offline");
+  txt.textContent = online ? "API Conectada" : "Modo Demo (API offline)";
+}
+
+// ── Clock ──────────────────────────────────────────────
+function updateClock() {
+  document.getElementById("clock").textContent =
+    new Date().toLocaleTimeString("pt-BR");
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ── Start polling ──────────────────────────────────────
+fetchData();
+setInterval(fetchData, POLL_MS);
+</script>
+</body>
+</html>
